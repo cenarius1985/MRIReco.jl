@@ -16,6 +16,23 @@
 
 MRIReco.jl is a framework for MRI image reconstruction written in Julia. It provides data types for raw data and for k-space data prepared for reconstruction, encoding operators, and direct as well as iterative reconstruction methods, including parallel imaging and compressed sensing.
 
+## Reconstruction tutorials and proposed features
+
+[**Open the illustrated tutorials**](https://cenarius1985.github.io/MRIReco.jl/) · [Download the offline HTML guides](https://github.com/cenarius1985/MRIReco.jl/archive/refs/heads/reconstruction-demos.zip)
+
+These proposals are under review. Use the branch linked in each tutorial to reproduce the examples. The three images below use the same synthetic two-channel radial input.
+
+| RSS | CG-SENSE | CS-TV |
+| --- | --- | --- |
+| ![RSS](https://raw.githubusercontent.com/cenarius1985/MRIReco.jl/mrireco-ui-rc1/MRIRecoUI/guide/rss.png) | ![CG-SENSE](https://raw.githubusercontent.com/cenarius1985/MRIReco.jl/mrireco-ui-rc1/MRIRecoUI/guide/cg.png) | ![CS-TV](https://raw.githubusercontent.com/cenarius1985/MRIReco.jl/mrireco-ui-rc1/MRIRecoUI/guide/tv.png) |
+
+| Tutorial | Read on GitHub |
+| --- | --- |
+| [Install MRIRecoUI and reconstruct in six steps](https://cenarius1985.github.io/MRIReco.jl/MRIRecoUI-guide.html) | [Screenshots and settings](https://github.com/cenarius1985/MRIReco.jl/blob/mrireco-ui-rc1/MRIRecoUI/first-reconstruction.md) |
+| [Start with Cartesian, radial or spiral arrays](https://cenarius1985.github.io/MRIReco.jl/kspace.html) | [K-space tutorial](https://github.com/cenarius1985/MRIReco.jl/blob/mrireco-ui-rc1/MRIRecoUI/standalone-tutorial.md) |
+| [Read Siemens VD/VE acquisitions](https://cenarius1985.github.io/MRIReco.jl/Siemens.html) | [T1, UTE and GRE examples](https://github.com/cenarius1985/MRIReco.jl/tree/siemens-mrd/examples/siemens) |
+| [Verify Siemens to MRD reconstruction](https://cenarius1985.github.io/MRIReco.jl/Siemens-MRD.html) | [Synthetic regression](https://github.com/cenarius1985/MRIReco.jl/blob/siemens-mrd/test/testSiemensRoundTrip.jl) |
+
 ## Packages
 
 The repository contains several packages, which are registered individually. The last column lists the packages of this repository that each package depends on.
