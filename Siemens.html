@@ -1,0 +1,129 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Siemens VD/VE · MRIReco.jl</title><style>*{box-sizing:border-box}html{scroll-padding-top:1em}body{margin:0;color:#183340;background:#f4f8f8;font:17px/1.63 system-ui,sans-serif}main,nav,footer{max-width:1080px;padding:24px clamp(16px,4vw,54px);margin:auto}header{background:#092633}nav{display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px}nav a{color:#b7ede2;text-decoration:none;font-size:15px}nav a:first-child{color:white;font-weight:800;margin-right:auto;font-size:20px}nav a:hover,a:hover{text-decoration:underline}a{color:#006e68;text-underline-offset:3px;overflow-wrap:anywhere}h1,h2,h3{line-height:1.2;letter-spacing:-.03em}h1{font-size:clamp(32px,5vw,58px);margin:20px 0}h2{padding-top:18px;margin-top:44px;border-top:1px solid #c2d5d5}h3{margin-top:30px}code{font-size:.9em;overflow-wrap:anywhere}pre{overflow:auto;background:#092633;color:#e0f6f0;border-radius:12px;padding:20px}img{max-width:100%;height:auto;border-radius:8px}p>img{display:block;margin:auto;box-shadow:0 4px 16px #15344920}table{width:100%;border-collapse:collapse;background:white}td,th{text-align:left;padding:12px;vertical-align:top;border-bottom:1px solid #cbdada}th{background:#dfefed}td img{min-width:130px}.scroll{overflow:auto}small{font-size:13px;font-weight:700;letter-spacing:.1em;color:#086b66}.gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;background:#0c1b26;padding:16px;color:white;border-radius:15px;text-align:center}.gallery img{display:block;width:100%;margin:0 auto 9px;max-width:280px}.notice,blockquote{padding:16px 20px;background:#deefea;border-left:4px solid #008474;margin:22px 0}footer{font-size:14px}details{margin-top:20px}summary{cursor:pointer;font-weight:bold}.navlist{display:flex;gap:12px;flex-wrap:wrap}.navlist a{background:#006e68;color:white;padding:10px 16px;border-radius:7px;text-decoration:none}@media(max-width:560px){.gallery{font-size:12px;padding:10px;gap:6px}nav a:first-child{width:100%}td,th{padding:8px}body{font-size:16px}}</style></head><body><header><nav><a href="index.html">MRIReco.jl / Review</a><a href="MRIRecoUI-guide.html">First reconstruction</a><a href="kspace.html">K-space</a><a href="Siemens.html">Siemens</a><a href="Siemens-MRD.html">MRD validation</a></nav></header><main><small>RESEARCH PREVIEW &nbsp; / &nbsp; SYNTHETIC EXAMPLES</small><h1 id="siemens-twix-imaging-with-mrirecojl">Siemens Twix imaging with MRIReco.jl</h1>
+<p><a href="https://github.com/cenarius1985/MRIReco.jl/blob/siemens-mrd/examples/siemens/README.md">Read on GitHub</a> · <a href="https://github.com/cenarius1985/MRIReco.jl/archive/refs/heads/siemens-mrd.zip">Download this branch</a></p>
+<details><summary>Clone the example branch</summary>
+<pre><code class="language-sh">git clone --branch siemens-mrd --single-branch https://github.com/cenarius1985/MRIReco.jl.git MRIReco-siemens-mrd
+cd MRIReco-siemens-mrd
+</code></pre>
+</details>
+<p><a href="Siemens-MRD.html">Run the synthetic Siemens → MRD test without scanner files</a> · <a href="https://github.com/cenarius1985/MRIReco.jl/tree/siemens-mrd/examples/siemens">Browse Julia examples</a></p>
+<p>These examples run on the local checkout with Julia 1.10 or later. They use a CPU and do not require Docker. Use research data you are allowed to process. The repository includes a synthetic test generator. Keep human acquisitions, reconstructed images and executed notebooks outside version control.</p>
+<h2 id="set-up-the-checkout">Set up the checkout</h2>
+<p>From the repository root, create a separate Julia environment. The local MRIBase change preserves sample indices for custom trajectories. Use the bundled MRIOperators for uniform and 3D B0 maps. The registered 0.4.3 release lacks both fixes even though the checkout has the same version number.</p>
+<pre><code class="language-julia">using Pkg
+Pkg.activate("siemens-env")
+Pkg.develop([PackageSpec(path=p) for p in (".", "MRIBase", "MRIFiles", "MRIOperators")])
+Pkg.add("NPZ")
+include("MRIFiles/test/testSiemens.jl")
+</code></pre>
+<p>In a new process start Julia with <code>julia --project=siemens-env</code>. Use the measurement summary before choosing a one-based index. A RAID file can contain a calibration measurement before the acquisition.</p>
+<pre><code class="language-julia">using MRIFiles, MRIReco
+f = SiemensFile("input.dat")
+inspectSiemens(f)
+sample = readRawSiemens(f; measurement=2, profiles=1:4)
+size(first(sample.profiles).data)   # ADC samples × channels
+sample.channel_ids
+</code></pre>
+<p>Omit <code>measurement</code> for a single unambiguous image measurement. The index scans MDH headers and skips payloads. Selecting a range limits sample materialization. The reader skips sync, feedback, noise, phase correction and reference-only records. It expects uncompressed little-endian VD/VE scans, stable channel order, constant dimensions and ACQEND. It validates scan and channel lengths. The returned metadata is a technical subset. Reading a file does not de-identify the file itself.</p>
+<h2 id="cartesian-t1-volume">Cartesian T1 volume</h2>
+<pre><code class="language-julia">include("examples/siemens/t1.jl")
+acq = t1_acquisition("t1.dat"; measurement=2)
+img = reconstruction(acq, Dict{Symbol,Any}(:reco =&gt; "direct"))
+rss = sqrt.(sum(abs2, parent(img); dims=5))
+</code></pre>
+<p>The encoded grid includes readout oversampling. Missing lines remain unsampled. The adjoint uses zero filling and does not perform vendor partial Fourier recovery, gradient distortion corrections, patient orientation or image registration. Inspect the center indices, encoded FOV and channel images before cropping. Use <code>RawAcquisitionData(f; measurement=2, encodedSize=(nx,ny,nz), encodedFOV=(fx,fy,fz))</code> for a known override in millimeters.</p>
+<h2 id="ute-with-pulseq-adc-coordinates">UTE with Pulseq ADC coordinates</h2>
+<pre><code class="language-julia">include("examples/siemens/ute.jl")
+acq = ute_acquisition("ute.dat", "ktraj.npz"; measurement=2,
+                      grid=(128,128), fov=(140.0,140.0,10.0))
+img = reconstruction(acq, Dict{Symbol,Any}(:reco =&gt; "direct"))
+</code></pre>
+<p>Use the matching Pulseq export. The example accepts <code>ktraj_adc_x</code> and <code>ktraj_adc_y</code> or <code>x</code> and <code>y</code> vectors in cycles/m. Each ADC readout is contiguous. Supply the acquisition's actual matrix and FOV. The example multiplies by pixel size in meters. The optional <code>normalization=:peak</code> reproduces scaling to a maximum absolute coordinate of 0.5 for comparison. It does not establish a physical scale.</p>
+<p>The public API accepts a 2 × N real matrix in cycles/pixel in the interval [-0.5,0.5]. N must match the selected ADC count. Preserve acquisition order including repeated angles. Verify echo grouping, axis directions, polarity, timing, and sequence version independently. Equal lengths alone cannot establish a match. For custom trajectories this implementation supports one slice, contrast, repetition and average with no trimming or reversal. The two paired readouts in the local example are combined in acquisition order.</p>
+<h2 id="generating-nominal-radial-coordinates">Generating nominal radial coordinates</h2>
+<pre><code class="language-julia">angles = [0.0, pi/2, pi, 3pi/2]   # replace with actual acquisition order
+uniform = siemensRadialNodes(angles, collect(0:0.001:0.499))
+ramped = siemensRadialNodes(angles; samples=500, dwell=1.7e-6,
+    delay=0.0, ramp=0.0003, flat=0.00055, down=0.0003, rate=500.0)
+</code></pre>
+<p>For a VD/VE measurement with an explicit mode 2 trapezoid and a matching ADC count, use <code>siemensRadialNodes(f, angles; measurement=2, rate=500.0, origin=0.0)</code>. This reads the ramp, plateau, delay, and ADC duration from the header using the <a href="https://github.com/pehses/mapVBVD/blob/main/read_twix_hdr.m">Siemens timing convention documented in mapVBVD</a>. It rejects missing timing and mismatched counts. It does not infer the angular schedule. This path has synthetic test coverage only.</p>
+<p>The numbers above are illustrative. The trapezoidal model integrates gradient area to the ADC midpoint. Supply verified per-readout angles, signed rate, initial radius, ramp and timing in seconds. Pass the result via <code>RawAcquisitionData(f; trajectory=ramped, encodedSize=(128,128), encodedFOV=(140,140,10))</code> for a matching acquisition. Automatic Cartesian conversion rejects Pulseq hints and recognized regridding modes. There is no universal inference of missing angles, delays, echo assignments or actual gradient trajectories.</p>
+<h2 id="compare-rss-sense-and-compressed-sensing">Compare RSS, SENSE and compressed sensing</h2>
+<p>Use the same interface for Cartesian 2D slices, Cartesian 3D volumes and radial UTE. Start with one of the two acquisitions above. The method uses the trajectory and sampling mask in the acquisition. All three outputs have a single coil axis.</p>
+<pre><code class="language-julia">rss = reconstruction(acq, :rss)
+maps = coilMapsFromDirect(acq)
+sense = reconstruction(acq, :sense; senseMaps=maps, λ=0.001, iterations=6)
+cs = reconstruction(acq, :cs; senseMaps=maps, λ=0.01,
+                    iterations=4, iterationsCG=3, iterationsTV=5)
+</code></pre>
+<p>RSS combines the magnitude of the direct per-coil images. CG-SENSE uses an L2 penalty and CS uses ADMM with total variation over the encoded dimensions. Both iterative paths preserve complex output. A Cartesian 3D acquisition uses a 3D encoding operator and 3D TV. If working with an array of independent Cartesian slices, use <code>AcquisitionData(kspace; enc2D=true)</code> to avoid encoding across slices.</p>
+<p>The default sensitivity estimate smooths the complex coil images of the first contrast and repetition before normalizing. Use independently calibrated maps when available. Reuse the same maps across echoes if comparing phase. The iteration counts above are short examples, not convergence criteria. Compare magnitudes on a shared scale and tune the regularization for each dataset. A full 3D reconstruction with many coils can require several GiB of memory.</p>
+<h3 id="save-the-three-reconstructions">Save the three reconstructions</h3>
+<p>Each command takes a private input file and writes three NPY arrays into a separate output directory. RSS is real, SENSE and CS are complex. Add a one-based measurement index as the last argument if selection is ambiguous.</p>
+<pre><code class="language-shell">julia --project=siemens-env examples/siemens/compare.jl t1 t1.dat results-t1
+julia --project=siemens-env examples/siemens/compare.jl ute ute.dat results-ute ktraj.npz
+</code></pre>
+<h3 id="optional-3d-cartesian-tv-refinement">Optional 3D Cartesian TV refinement</h3>
+<p>Install FFTW in the example environment with <code>using Pkg; Pkg.add("FFTW")</code>. Use the T1 acquisition, sensitivities and complex CS result from the comparison above. This research example takes proximal gradient steps with the measured k-space mask and isotropic complex total variation over the three spatial axes. It streams coils to reduce peak memory. The fraction multiplies the 99.7th percentile magnitude of the initial volume and is distinct from the ADMM parameter.</p>
+<pre><code class="language-julia">include("examples/siemens/t1_tv.jl")
+refined = cartesian_tv3d(acq, maps, parent(cs); fraction=0.012, iterations=3, inner=6)
+</code></pre>
+<p>Use only a single Cartesian 3D series with pointwise normalized maps. Compare the original and refined magnitude at the same display scale. Strong regularization can change small structures.</p>
+<h2 id="one-cartesian-gre-image">One Cartesian GRE image</h2>
+<p>Run <code>include("examples/siemens/gre.jl")</code> and <code>image = gre_image("sample.dat")</code> for one fully sampled 2D plane. The reader recognizes the Siemens <code>flReadoutOSFactor</code> field and ignores unused slab partitions for 2D encoding. The example crops only the oversampled readout axis after RSS combination.</p>
+<h2 id="optional-correction-maps">Optional correction maps</h2>
+<p>The three presets accept <code>correctionMap</code> or its alias <code>cmap</code>. For a registered frequency map in Hz with signal convention exp(−i 2π f t), use the following example.</p>
+<pre><code class="language-julia">z = ComplexF32.(2π * im .* field_hz)
+maps = coilMapsFromDirect(acq; correctionMap=z)
+rss = reconstruction(acq, :rss; correctionMap=z)
+sense = reconstruction(acq, :sense; senseMaps=maps, correctionMap=z)
+cs = reconstruction(acq, :cs; senseMaps=maps, correctionMap=z)
+</code></pre>
+<p>Check map orientation, sign, encoded grid, ADC times and echo reference in seconds. The T1 example assumes one gradient-echo readout per excitation, with the echo at the encoded center. Verify those assumptions for other sequences. The radial example uses nominal sample spacing and a zero time origin at the first sample. The separate FFT-only TV refinement does not support correction maps. Small synthetic 2D and 3D cases were tested. The private study examples used no measured field map.</p>
+<h2 id="convert-one-measurement-to-ismrmrd-hdf5">Convert one measurement to ISMRMRD HDF5</h2>
+<p>Use the local checkout containing the Siemens converter and the MRIBase custom trajectory fix. Keep the destination private. The file contains reconstructable signal even though the converter excludes patient text.</p>
+<pre><code class="language-julia">using MRIFiles, MRIReco
+src = SiemensFile("t1.dat")
+inspectSiemens(src)
+dest = ISMRMRDFile("t1.h5")
+report = convertSiemensToMRD(src, dest; measurement=2)
+acq = AcquisitionData(dest)
+rss = reconstruction(acq, :rss)
+</code></pre>
+<p>Select the measurement for your file. Omit the keyword when there is only one image measurement. For a single-plane Cartesian GRE the same call retains the oversampled readout. Check <code>report.grid</code> and <code>report.fov</code> before cropping. For stripped protocols supply the verified <code>frequency_Hz</code> from the matching original acquisition. Cartesian overrides take <code>encodedSize=(nx,ny,nz)</code> and <code>encodedFOV=(fx,fy,fz)</code> in mm including oversampling.</p>
+<p>For UTE use the same normalization as <code>ute.jl</code>. This example assumes ADC vectors in cycles per metre, a 128 × 128 grid and a 140 mm in-plane FOV. Use the actual acquisition geometry and verify node order.</p>
+<pre><code class="language-julia">using NPZ
+z = npzread("ute.npz")
+x,y = haskey(z,"x") ? (z["x"],z["y"]) : (z["ktraj_adc_x"],z["ktraj_adc_y"])
+nodes = Float32.(permutedims(hcat(vec(x),vec(y)))) .* Float32(0.140/128)
+dest = ISMRMRDFile("ute.h5")
+report = convertSiemensToMRD(SiemensFile("ute.dat"), dest; measurement=2,
+    trajectory=nodes, encodedSize=(128,128), encodedFOV=(140,140,10))
+acq = AcquisitionData(dest)
+maps = coilMapsFromDirect(acq)
+sense = reconstruction(acq, :sense; senseMaps=maps, iterations=6)
+cs = reconstruction(acq, :cs; senseMaps=maps, iterations=4, iterationsCG=3, iterationsTV=5)
+</code></pre>
+<p>The MRD includes the nodes. Reopening it requires no NPZ. A nominal Pulseq trajectory cannot establish the actual gradient waveform. The converter cannot derive missing angles or a field map. Verify ADC timing and set the trajectory time vector and echo reference for Cartesian B0 correction as in <code>t1.jl</code>.</p>
+<p>For a full reconstruction comparison with a supported native file, run the following in a fresh session. This example holds two acquisitions and multiple images in memory.</p>
+<pre><code class="language-julia">include("examples/siemens/mrd.jl")
+compare_siemens_mrd("gre.dat", "gre-check.h5")
+</code></pre>
+<h2 id="automated-reconstruction-regression">Automated reconstruction regression</h2>
+<p>The MRIFiles jobs in <strong>All Packages (latest)</strong> run this test on pushes and pull requests.
+It creates temporary VD/VE files for two-channel Cartesian 2D, 15-channel Cartesian 3D
+and 15-channel Pulseq radial 2D with supplied ADC coordinates. These are small synthetic
+fixtures. No scanner files, network datasets or GPU are needed for this test.</p>
+<p>For each case the default MRITwixTools path writes a fresh ISMRMRD file. The test
+reopens it and compares its grid, channel count, complex samples and trajectory
+against the native reader. RSS, CG-SENSE and CS-TV are run on both paths with
+the same calibration and random seed. Images must have the expected dimensions,
+be finite and nonzero, and have relative L2 error below 1e-4. This checks round-trip
+consistency. It does not establish diagnostic image quality.</p>
+<p>To run all nine comparisons locally from the repository root, start Julia and run</p>
+<pre><code class="language-julia">using Pkg
+Pkg.activate(; temp=true)
+Pkg.develop([PackageSpec(path=abspath(p)) for p in ("MRIBase", "MRIOperators", "MRIFiles", ".")])
+include("test/testSiemensRoundTrip.jl")
+</code></pre>
+<h2 id="attribution">Attribution</h2>
+<p>Siemens reader contribution from the <strong>Millennium Institute for Intelligent Healthcare Engineering (iHEALTH)</strong>, Santiago, Chile. The associated research received support from ANID through the Millennium Science Initiative Program (IC120002) and FONDECYT Regular grants 1230666, 1231268 and 1241091. Additional support came from the School of Computer Engineering, University of Valparaíso, Chile, through REXE 2552/2023. We acknowledge the Center of Interdisciplinary Biomedical and Engineering Research for Health (MEDING) and iHEALTH.</p></main><footer>Research use only · With support from iHEALTH Institute · <a href="https://github.com/cenarius1985/MRIReco.jl">Source on GitHub</a></footer></body></html>

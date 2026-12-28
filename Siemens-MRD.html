@@ -1,0 +1,58 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Siemens MRD regression · MRIReco.jl</title><style>*{box-sizing:border-box}html{scroll-padding-top:1em}body{margin:0;color:#183340;background:#f4f8f8;font:17px/1.63 system-ui,sans-serif}main,nav,footer{max-width:1080px;padding:24px clamp(16px,4vw,54px);margin:auto}header{background:#092633}nav{display:flex;flex-wrap:wrap;align-items:center;gap:10px 24px}nav a{color:#b7ede2;text-decoration:none;font-size:15px}nav a:first-child{color:white;font-weight:800;margin-right:auto;font-size:20px}nav a:hover,a:hover{text-decoration:underline}a{color:#006e68;text-underline-offset:3px;overflow-wrap:anywhere}h1,h2,h3{line-height:1.2;letter-spacing:-.03em}h1{font-size:clamp(32px,5vw,58px);margin:20px 0}h2{padding-top:18px;margin-top:44px;border-top:1px solid #c2d5d5}h3{margin-top:30px}code{font-size:.9em;overflow-wrap:anywhere}pre{overflow:auto;background:#092633;color:#e0f6f0;border-radius:12px;padding:20px}img{max-width:100%;height:auto;border-radius:8px}p>img{display:block;margin:auto;box-shadow:0 4px 16px #15344920}table{width:100%;border-collapse:collapse;background:white}td,th{text-align:left;padding:12px;vertical-align:top;border-bottom:1px solid #cbdada}th{background:#dfefed}td img{min-width:130px}.scroll{overflow:auto}small{font-size:13px;font-weight:700;letter-spacing:.1em;color:#086b66}.gallery{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;background:#0c1b26;padding:16px;color:white;border-radius:15px;text-align:center}.gallery img{display:block;width:100%;margin:0 auto 9px;max-width:280px}.notice,blockquote{padding:16px 20px;background:#deefea;border-left:4px solid #008474;margin:22px 0}footer{font-size:14px}details{margin-top:20px}summary{cursor:pointer;font-weight:bold}.navlist{display:flex;gap:12px;flex-wrap:wrap}.navlist a{background:#006e68;color:white;padding:10px 16px;border-radius:7px;text-decoration:none}@media(max-width:560px){.gallery{font-size:12px;padding:10px;gap:6px}nav a:first-child{width:100%}td,th{padding:8px}body{font-size:16px}}</style></head><body><header><nav><a href="index.html">MRIReco.jl / Review</a><a href="MRIRecoUI-guide.html">First reconstruction</a><a href="kspace.html">K-space</a><a href="Siemens.html">Siemens</a><a href="Siemens-MRD.html">MRD validation</a></nav></header><main><small>RESEARCH PREVIEW &nbsp; / &nbsp; SYNTHETIC EXAMPLES</small><h1 id="does-conversion-preserve-the-reconstruction">Does conversion preserve the reconstruction?</h1>
+<p>The test writes a synthetic Siemens VD/VE file, decodes it with MRITwixTools.jl, saves a new ISMRMRD HDF5 file and reopens it. It reconstructs the reopened file and compares each result against an independent read using the original native decoder.</p>
+<p><a href="https://github.com/MagneticResonanceImaging/MRIReco.jl/pull/418">Review the proposal</a> · <a href="https://github.com/cenarius1985/MRIReco.jl/blob/siemens-mrd/test/testSiemensRoundTrip.jl">Test cases</a> · <a href="https://github.com/cenarius1985/MRIReco.jl/blob/siemens-mrd/test/siemensRoundTrip.jl">Comparison logic</a></p>
+<h2 id="1-get-the-converter-checkout">① Get the converter checkout</h2>
+<pre><code class="language-sh">git clone --branch siemens-mrd --single-branch https://github.com/cenarius1985/MRIReco.jl.git MRIReco-siemens-mrd
+cd MRIReco-siemens-mrd
+</code></pre>
+<h2 id="2-run-all-nine-comparisons">② Run all nine comparisons</h2>
+<p>Start Julia 1.10 or later in the checkout and paste this block. The first run downloads dependencies. No scanner file or GPU is required.</p>
+<pre><code class="language-julia">using Pkg
+Pkg.activate(; temp=true)
+Pkg.develop([PackageSpec(path=abspath(p)) for p in ("MRIBase", "MRIOperators", "MRIFiles", ".")])
+include("test/testSiemensRoundTrip.jl")
+</code></pre>
+<h2 id="3-check-the-relative-l2-error">③ Check the relative L2 error</h2>
+<p>The local CPU run passed <strong>54 of 54 assertions</strong>. Each number below compares the same reconstruction method before and after conversion. Zero means the two numerical outputs matched in that run.</p>
+<div class="scroll"><table>
+<thead>
+<tr>
+<th>Synthetic input</th>
+<th>Grid</th>
+<th>Channels</th>
+<th>RSS</th>
+<th>CG-SENSE</th>
+<th>CS-TV</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Cartesian 2D</td>
+<td>4 × 2 × 1</td>
+<td>2</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Cartesian 3D</td>
+<td>4 × 2 × 2</td>
+<td>15</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+<tr>
+<td>Pulseq radial 2D</td>
+<td>16 × 16 × 1</td>
+<td>15</td>
+<td>0</td>
+<td>0</td>
+<td>0</td>
+</tr>
+</tbody>
+</table></div>
+<p>The test checks the grid, channel count, complex samples, trajectory and image dimensions. Both images must be finite and nonzero. The relative error must be below 0.0001 with shared sensitivity maps and solver seeds. The temporary files are removed automatically.</p>
+<p>These small fixtures test conversion consistency. For an illustrated comparison using a larger synthetic phantom, open the <a href="MRIRecoUI-guide.html">128 × 128 reconstruction tutorial</a>.</p>
+<h2 id="4-use-your-own-measurement">④ Use your own measurement</h2>
+<p><a href="Siemens.html">Read the Siemens guide</a> for the conversion parameters. Pulseq radial scans need verified ADC coordinates in acquisition order. Keep measured data and exported MRD files private.</p></main><footer>Research use only · With support from iHEALTH Institute · <a href="https://github.com/cenarius1985/MRIReco.jl">Source on GitHub</a></footer></body></html>
